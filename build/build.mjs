@@ -48,7 +48,7 @@ page('index.html', '오영숙: 자아, 짓다', '의자를 그려 흔들리는 �
 <div class="wrap hero__in">
 <h1>자아, 짓다.</h1>
 <div class="hero__say"><p>오영숙은 의자를 그려, 흔들리는 자아를 다시 세웁니다.</p>
-<p class="acts"><a class="btn" href="#works">작품 보기</a><a class="btn btn--line" href="note.html">작가노트</a></p></div>
+<p class="acts"><a class="btn" href="#works">작품 보기</a><a class="btn btn--line" href="about.html#film">소개 영상</a></p></div>
 </div>
 </section>
 <div class="strip"><dl class="wrap">
@@ -106,6 +106,7 @@ page('exhibitions.html', '전시: 오영숙', '오영숙 작가의 개인전, �
 <section class="wrap exh"><h2>그 이전</h2><div>${rows(D.earlier)}<p class="aside">스콥 마이애미를 비롯한 국내외 아트페어에 28회 참여했습니다.</p></div></section>`, 'p-exh');
 
 page('about.html', '작가: 오영숙', '화가 오영숙의 약력, 소장처, 언론 보도와 작품 문의.', `
+<section class="wrap film" id="film"><video controls playsinline preload="none" poster="video/intro.jpg" width="1920" height="1080" aria-label="오영숙 작가 소개 영상, 47초"><source src="video/intro.mp4" type="video/mp4"></video><button type="button" class="btn film__play" data-play hidden>소개 영상 재생, 47초</button></section>
 <section class="wrap about"><div class="about__text"><h1>오영숙</h1><p class="about__en" lang="en">Oh Youngsook</p>
 <p class="about__say">“불안정한 자아를 치유하고 보다 완전한 자아로 표상하는 방법을 모색하고 싶었다.”</p><p class="by">강원일보, 2020년 9월 3일</p>
 <dl class="cv"><div><dt>학력</dt><dd>백석대학교 기독미술학과 석사 졸업<br>건국대학교 졸업</dd></div>

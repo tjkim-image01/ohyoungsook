@@ -1,4 +1,6 @@
 (() => {
+  const play = document.querySelector('[data-play]');
+  if (play) { const film = play.parentNode.querySelector('video'); film.controls = false; play.hidden = false; const go = () => { play.hidden = true; film.controls = true; }; play.addEventListener('click', () => { go(); film.play(); film.focus(); }); film.addEventListener('play', go); }
   const data = document.getElementById('works-data'); if (!data) return;
   const { works, say } = JSON.parse(data.textContent), wall = document.querySelector('[data-wall]'), sayEl = document.querySelector('[data-say]'), base = sayEl.textContent;
   const blocks = [...wall.querySelectorAll('.block')], btns = [...document.querySelectorAll('[data-filter]')]; let shown = Object.keys(works), now = 0;
