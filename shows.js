@@ -1,0 +1,17 @@
+/* 전시 색인: 서버에 올린 자료가 있으면 그것을, 없으면 페이지에 담긴 자료를 쓴다. */
+import { WHO, call, el } from './api.js';
+const $ = (s) => document.querySelector(s), q = $('[data-q]'), ys = $('[data-y]'), ks = $('[data-k]'), out = $('[data-shows]'), sum = $('[data-sum]'), form = $('[data-find]'), all = $('[data-all]');
+let rows = JSON.parse($('#shows-data').textContent), kind = '';
+const flat = (s) => s.toLowerCase().normalize('NFC').replace(/\s+/g, ''), when = (p) => { const [m = 0, d = 0] = (p.match(/\d+/g) || []).map(Number); return m * 100 + d; };
+const ready = () => { rows.forEach((s) => { s.find = [s.year, s.period, s.kind, s.title, s.place, s.people].map((x) => flat(String(x || ''))); }); rows.sort((a, b) => b.year - a.year || when(b.period) - when(a.period));
+  const y = ys.value || want.get('y') || ''; ys.replaceChildren(el('option', { value: '' }, '모든 해'), ...[...new Set(rows.map((s) => s.year))].map((x) => el('option', { value: String(x) }, `${x}년`))); ys.value = y; if (ys.selectedIndex < 0) ys.value = '';
+  const n = {}; rows.forEach((s) => { n[s.kind] = (n[s.kind] || 0) + 1; }); if (kind && !n[kind]) kind = ''; ks.replaceChildren(...['', ...Object.keys(n).sort((a, b) => n[b] - n[a])].map((k) => el('button', { type: 'button', 'aria-pressed': String(k === kind), onclick: (e) => { kind = k; ks.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); draw(); } }, k || '전체'))); };
+const who = (s, need) => { const all = (s.people || '').split(/,\s*/).filter(Boolean); if (!all.length) return null; const hit = need.length ? all.filter((x) => need.some((w) => flat(x).includes(w))) : [];
+  if (all.length <= 6) return el('p', { className: 'ix__who' }, all.join(', ')); return el('details', { className: 'ix__who' }, el('summary', {}, hit.length ? `${hit.join(', ')} 외 ${all.length - hit.length}명 참여` : `참여 작가 ${all.length}명`), all.join(', ')); };
+const draw = () => { const need = q.value.split(/\s+/).map(flat).filter(Boolean), y = Number(ys.value), hit = rows.filter((s) => (!y || s.year === y) && (!kind || s.kind === kind) && need.every((w) => s.find.some((f) => f.includes(w)))), by = new Map(); hit.forEach((s) => by.set(s.year, [...(by.get(s.year) || []), s]));
+  out.replaceChildren(...[...by].map(([y, list]) => el('section', { className: 'ix' }, el('h2', {}, String(y)), el('table', { className: 'log' }, el('tbody', {}, ...list.map((s) => el('tr', {}, el('th', { scope: 'row' }, s.period), el('td', {}, s.title, who(s, need)), el('td', {}, s.place), el('td', {}, s.kind))))))));
+  const on = need.length || y || kind; sum.textContent = !hit.length ? '맞는 전시가 없습니다. 다른 말로 찾아보세요.' : on ? `전시 ${rows.length}건 가운데 ${hit.length}건` : `전시 ${rows.length}건`; all.hidden = !on;
+  const p = new URLSearchParams(); if (q.value.trim()) p.set('q', q.value.trim()); if (y) p.set('y', y); if (kind) p.set('k', kind); history.replaceState(null, '', p.size ? `?${p}` : location.pathname); };
+const want = new URLSearchParams(location.search); q.value = want.get('q') || ''; kind = want.get('k') || '';
+ready(); draw(); form.hidden = false; form.onsubmit = (e) => e.preventDefault(); let soon; q.oninput = () => { clearTimeout(soon); soon = setTimeout(draw, 120); }; ys.onchange = draw; all.onclick = () => { q.value = ys.value = kind = ''; ks.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(!i))); draw(); q.focus(); };
+call(`/shows?by=${encodeURIComponent(WHO)}`).then((d) => { if (d.shows.length) { rows = d.shows; want.set('y', ys.value); ready(); draw(); } }).catch(() => {});

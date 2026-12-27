@@ -1,23 +1,24 @@
-import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+import fs from 'node:fs'; import { createHash } from 'node:crypto'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import * as D from './data.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sizes = JSON.parse(fs.readFileSync(path.join(root, 'build/sizes.json'), 'utf8'));
 const { site, works, series } = D; const S = Object.fromEntries(series.map((s) => [s.id, s]));
+const ver = createHash('sha256').update(['style.css', 'site.js', 'api.js', 'journal.js', 'shows.js', 'sheet.js', 'write.js'].map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('')).digest('hex').slice(0, 8);
 const ratio = (n) => (sizes[n].l[0] / sizes[n].l[1]).toFixed(4);
 const img = (n, alt, sz, extra = 'loading="lazy"') => { const [w, h] = sizes[n].l, s = sizes[n]['-s'][0];
   return `<img src="img/${n}.webp"${s < w ? ` srcset="img/${n}-s.webp ${s}w, img/${n}.webp ${w}w" sizes="${sz}"` : ''} width="${w}" height="${h}" alt="${alt}" decoding="async" ${extra}>`; };
-const nav = [['index.html#works', '작품'], ['note.html', '작가노트'], ['exhibitions.html', '전시'], ['about.html', '작가']];
-const page = (file, title, desc, body, cls = '') => fs.writeFileSync(path.join(root, file), `<!DOCTYPE html>
-<html lang="ko">
+const nav = [['index.html#works', '작품'], ['note.html', '작가노트'], ['journal.html', '작업일지'], ['exhibitions.html', '전시'], ['about.html', '작가']];
+const page = (file, title, desc, body, cls = '', { js = 'site.js', secret = false } = {}) => fs.writeFileSync(path.join(root, file), `<!DOCTYPE html>
+<html lang="ko" data-member="${site.member}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
-<meta name="description" content="${desc}">${site.open ? '' : '\n<meta name="robots" content="noindex">'}
+<meta name="description" content="${desc}">${site.open && !secret ? '' : '\n<meta name="robots" content="noindex">'}${secret ? `\n<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ${site.api} http://127.0.0.1:8790; img-src 'self' ${site.api} http://127.0.0.1:8790 blob:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self'">\n<meta name="referrer" content="no-referrer">` : ''}
 <meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:type" content="website"><meta property="og:image" content="${site.url}img/w03.webp"><meta property="og:url" content="${site.url}${file === 'index.html' ? '' : file}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;900&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=${ver}">
 </head>
 <body class="${cls}">
 <a class="skip" href="#main">본문으로 건너뛰기</a>
@@ -33,7 +34,7 @@ ${body}
 <ul><li><a href="${site.insta}">인스타그램 @5.osook</a></li><li><a href="about.html#contact">작품·전시 문의</a></li></ul>
 <p class="foot__legal">작품과 글의 저작권은 오영숙 작가에게 있습니다. © 2026 Oh Youngsook</p>
 </div></footer>
-<script src="site.js" defer></script>
+<script src="${js}?v=${ver}" ${js === 'site.js' ? 'defer' : 'type="module"'}></script>
 </body>
 </html>
 `);
@@ -99,11 +100,15 @@ page('note.html', '작가노트: 오영숙', '자기분화에서 출발한 오�
 
 page('exhibitions.html', '전시: 오영숙', '오영숙 작가의 개인전, 초대전과 국내외 단체전, 아트페어 이력.', `
 <section class="wrap exh__head"><h1>의자가<br>놓인 곳</h1><figure>${img('v5', '흰 벽을 따라 의자 그림이 이어지는 갤러리 마무 초대전 전경', '(min-width:760px) 60vw, 92vw', 'fetchpriority="high"')}<figcaption>갤러리 마무 초대전</figcaption></figure></section>
-<section class="wrap exh"><h2>개인전</h2><div>${rows(D.solo)}<p class="aside">초대전을 포함해 개인전 27회 가운데 일부입니다.</p></div></section>
+<section class="wrap index" aria-label="전시 색인">
+<form class="find" role="search" data-find hidden><div class="find__q"><label for="q">전시 찾기</label><input id="q" type="search" data-q placeholder="전시명, 장소로 찾기" autocomplete="off"></div>
+<div class="find__y"><label for="y">해</label><select id="y" data-y></select></div>
+<div class="seg" role="group" aria-label="전시 구분" data-k></div></form>
+<div class="find__sum"><p aria-live="polite" data-sum></p><button type="button" class="wr-link" data-all hidden>모두 보기</button></div>
+<div data-shows>${[...new Set(D.shows.map((s) => s.year))].sort((a, b) => b - a).map((y) => `<section class="ix"><h2>${y}</h2><table class="log"><tbody>${D.shows.filter((s) => s.year === y).map((s) => `<tr><th scope="row">${s.period}</th><td>${s.title}</td><td>${s.place}</td><td>${s.kind}</td></tr>`).join('')}</tbody></table></section>`).join('')}</div>
+<p class="aside">개인전 27회, 국내외 아트페어 28회 가운데 자료로 정리한 전시입니다.</p></section>
 <section class="wrap exh__photos"><figure style="--r:${ratio('v2')}">${img('v2', '작가 사진이 담긴 큰 배너와 색색의 의자 그림이 걸린 아가갤러리 전시장', '(min-width:760px) 60vw, 92vw')}<figcaption>아가갤러리, 춘천</figcaption></figure><figure style="--r:${ratio('v1')}">${img('v1', '계단 위에서 내려다본 양평군립미술관 전시장', '(min-width:760px) 30vw, 92vw')}<figcaption>양평군립미술관</figcaption></figure></section>
-<section class="wrap exh"><h2>2026년 단체전과 아트페어</h2><div>${rows(D.y2026)}</div></section>
-<section class="wrap exh"><h2>2025년 단체전과 아트페어</h2><div>${rows(D.y2025)}</div></section>
-<section class="wrap exh"><h2>그 이전</h2><div>${rows(D.earlier)}<p class="aside">스콥 마이애미를 비롯한 국내외 아트페어에 28회 참여했습니다.</p></div></section>`, 'p-exh');
+<script type="application/json" id="shows-data">${JSON.stringify(D.shows)}</script>`, 'p-exh', { js: 'shows.js' });
 
 page('about.html', '작가: 오영숙', '화가 오영숙의 약력, 소장처, 언론 보도와 작품 문의.', `
 <section class="wrap film" id="film"><video controls playsinline preload="none" poster="video/intro.jpg" width="1920" height="1080" aria-label="오영숙 작가 소개 영상, 47초"><source src="video/intro.mp4" type="video/mp4"></video><button type="button" class="btn film__play" data-play hidden>소개 영상 재생, 47초</button></section>
@@ -115,4 +120,11 @@ page('about.html', '작가: 오영숙', '화가 오영숙의 약력, 소장처, 
 <div><dt>책 표지</dt><dd>『역할놀이상담』, 2023</dd></div></dl></div>
 <figure class="about__photo">${img('portrait', '작업 앞치마를 입고 자신의 의자 그림 앞에서 웃고 있는 오영숙 작가', '(min-width:760px) 44vw, 92vw', 'fetchpriority="high"')}</figure></section>
 <section class="contact" id="contact"><div class="wrap contact__in"><h2>작품과 전시 문의</h2><p><a class="contact__mail" href="mailto:${site.email}">${site.email}</a></p><p>작업 소식은 <a href="${site.insta}">인스타그램 @5.osook</a>에 먼저 올라옵니다.</p></div></section>`, 'p-about');
-console.log('built 4 pages');
+page('journal.html', '작업일지: 오영숙', '화가 오영숙이 작업실에서 직접 쓰는 그림과 글.', `
+<div class="wrap journal" data-journal><header class="journal__head" data-head><h1>작업일지</h1><p>작업실에서 직접 쓰는 그림과 글입니다.</p></header>
+<div data-out><p class="jr-none">글을 불러오는 중입니다.</p></div>
+<noscript><p>글을 보려면 브라우저의 자바스크립트를 켜 주세요.</p></noscript>
+<p class="journal__own"><a href="write.html">작가 글쓰기</a></p></div>`, 'p-journal', { js: 'journal.js' });
+
+page('write.html', '글쓰기: 오영숙', '작가 전용 글쓰기 화면.', `<div class="wrap write" data-write><p>불러오는 중입니다.</p></div>`, 'p-write', { js: 'write.js', secret: true });
+console.log('built 6 pages');

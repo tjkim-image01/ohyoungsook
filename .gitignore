@@ -1,2 +1,6 @@
 작업노트*.md
 video-src/
+video/reels*
+video/*.txt
+server/.wrangler/
+server/.dev.vars

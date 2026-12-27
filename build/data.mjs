@@ -2,6 +2,7 @@
 export const site = {
   open: true, // false 로 바꾸면 검색 차단
   url: 'https://tjkim-image01.github.io/ohyoungsook/',
+  member: 'oh-youngsook', api: 'https://artist-blog.godpainter.workers.dev', // 작업일지 서버의 회원 번호와 주소 (api.js 와 같아야 한다)
   name: '오영숙', en: 'Oh Youngsook',
   insta: 'https://www.instagram.com/5.osook/', email: '5osook@hanmail.net',
 };
@@ -69,3 +70,11 @@ export const earlier = [
   ['2022', '한국·멕시코 수교 60주년 기념 초대전', '멕시코 문화부장관 초청'], ['2022', '현대미술작가 특별전', '보리생명미술관'],
   ['2021', '현대미술의 시선展: 현실과 이성의 조응', '양평군립미술관'], ['2017', '여수 국제 아트 페스티벌', '전국 공모 작가 선정'],
 ];
+
+// 전시 색인에 싣는 한 벌. 서버에 올린 전시 자료가 있으면 그것이 우선한다. [해, 기간, 구분, 전시명, 장소]
+const fair = /아트쇼|아트페어/;
+export const shows = [
+  ...solo.map(([d, t, p]) => { const [y, m] = d.split('.'); return [Number(y), d === '2026.05' ? '05.01 ~ 05.15' : `${Number(m)}월`, '개인전', t, p]; }),
+  ...[[2026, y2026], [2025, y2025]].flatMap(([y, r]) => r.map(([d, t, p]) => [y, d, fair.test(t) ? '아트페어' : '단체전', t, p])),
+  ...earlier.map(([y, t, p]) => [Number(y), '', '단체전', t, p]),
+].map(([year, period, kind, title, place]) => ({ year, period, kind, title, place, people: '' }));

@@ -1,0 +1,17 @@
+# 작가 블로그 서버: 회원마다 자기 글과 그림 (Cloudflare Workers + D1 글 + R2 그림). 첫 회원 = 오영숙
+name = "artist-blog"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[vars]
+SITES = "https://tjkim-image01.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "artist-blog"
+database_id = "519f0592-d127-40a7-9346-2d8f2fb221fb"
+
+[[r2_buckets]]
+binding = "PICS"
+bucket_name = "artist-blog"
