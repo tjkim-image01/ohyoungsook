@@ -8,4 +8,6 @@ CREATE TABLE IF NOT EXISTS tries (ip TEXT NOT NULL, at INTEGER NOT NULL);
 -- 전시 자료. year 는 해, people 은 참여 작가를 쉼표로 이은 것. shows_back 은 바꾸기 직전 자료(회원마다 최근 5벌)
 CREATE TABLE IF NOT EXISTS shows (id INTEGER PRIMARY KEY, member TEXT NOT NULL, year INTEGER NOT NULL, period TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, place TEXT NOT NULL, people TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS shows_by_member ON shows (member, year DESC, id);
+-- 작가 페이지: 소개, 작품, 약력(data 는 JSON). open 1 = 누구나 볼 수 있음
+CREATE TABLE IF NOT EXISTS profiles (member TEXT PRIMARY KEY, open INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL, rev INTEGER NOT NULL, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS shows_back (id INTEGER PRIMARY KEY, member TEXT NOT NULL, at INTEGER NOT NULL, rows TEXT NOT NULL);

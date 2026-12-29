@@ -37,6 +37,19 @@ const savePost = async (me, id, o, env) => { const db = env.DB, now = Date.now()
   if (!r.meta.changes) throw new Stop(409, '이 글을 다른 기기나 다른 창에서 먼저 고쳤습니다.');
   await db.batch([db.prepare('UPDATE images SET loose_since=? WHERE post=? AND loose_since IS NULL').bind(now, id), ...keys.map((k) => db.prepare('UPDATE images SET post=?, loose_since=NULL WHERE key=? AND member=?').bind(id, k, me))]);
   return full(await db.prepare('SELECT * FROM posts WHERE id=?').bind(id).first()); };
+// 작가 페이지. 그림은 자기가 올린 것만 쓸 수 있고, 빠진 그림은 글과 같이 30일 뒤에 지운다.
+const WALLS = ['white', 'stone', 'sky', 'sand', 'green', 'yellow', 'pink', 'plum', 'blue', 'night'];
+const cleanMe = (d) => { const s = (v, n) => String(v ?? '').trim().slice(0, n), list = (v, n) => Array.isArray(v) ? v.slice(0, n) : [], pic = (x) => x && KEY.test(x.k) && x.w > 0 && x.h > 0 ? { k: x.k, w: Math.round(x.w), h: Math.round(x.h) } : null;
+  const works = list(d?.works, 100).map((x) => pic(x) && { ...pic(x), title: s(x.title, 120), year: s(x.year, 20), mat: s(x.mat, 80), size: s(x.size, 60), say: s(x.say, 2000) }).filter(Boolean);
+  return { en: s(d?.en, 60), roster: s(d?.roster, 30), group: s(d?.group, 60), line: s(d?.line, 120), wall: WALLS.includes(d?.wall) ? d.wall : 'white', note: s(d?.note, 8000), works, cover: works.some((x) => x.k === d?.cover) ? d.cover : works[0]?.k || '', face: pic(d?.face),
+    bio: list(d?.bio, 20).map((x) => ({ h: s(x?.h, 40), t: s(x?.t, 2000) })).filter((x) => x.h || x.t), links: list(d?.links, 8).map((x) => ({ t: s(x?.t, 40), u: s(x?.u, 300) })).filter((x) => x.t && /^https?:\/\/[^\s"'<>]+$/.test(x.u)) }; };
+const page = (r) => r && { id: r.id, name: r.name, open: !!r.open, rev: r.rev || 0, ...(r.data ? JSON.parse(r.data) : {}) };
+const onePage = async (db, id) => page(await db.prepare('SELECT m.id,m.name,p.open,p.rev,p.data FROM members m LEFT JOIN profiles p ON p.member=m.id WHERE m.id=?').bind(id).first());
+const saveMe = async (me, o, db) => { const data = cleanMe(o.data), now = Date.now(), rev = Number(o.rev) || 0, open = o.open ? 1 : 0, body = JSON.stringify(data), keys = JSON.stringify([...new Set([...data.works.map((x) => x.k), ...(data.face ? [data.face.k] : [])])]);
+  if ((await db.prepare('SELECT COUNT(*) n FROM images WHERE member=? AND key IN (SELECT value FROM json_each(?))').bind(me, keys).first()).n !== JSON.parse(keys).length) throw new Stop(400, '찾을 수 없는 그림이 있습니다. 그림을 다시 올려 주세요.');
+  const r = rev ? await db.prepare('UPDATE profiles SET open=?,data=?,rev=rev+1,updated=? WHERE member=? AND rev=?').bind(open, body, now, me, rev).run() : await db.prepare('INSERT OR IGNORE INTO profiles VALUES (?,?,?,1,?)').bind(me, open, body, now).run();
+  if (!r.meta.changes) throw new Stop(409, '다른 창에서 먼저 고쳤습니다. 새로고침한 뒤 다시 해 주세요.');
+  await db.batch([db.prepare('UPDATE images SET loose_since=? WHERE post=? AND loose_since IS NULL').bind(now, `@${me}`), db.prepare('UPDATE images SET post=?, loose_since=NULL WHERE member=? AND key IN (SELECT value FROM json_each(?))').bind(`@${me}`, me, keys)]); };
 const allShows = async (db, who) => (await db.prepare('SELECT year,period,kind,title,place,people FROM shows WHERE member=? ORDER BY year DESC, id').bind(who).all()).results;
 // 전시 자료는 통째로 바꾼다. 바꾸기 직전 것을 남겨 되돌릴 수 있게 한다.
 const saveShows = async (me, o, db) => { if (!Array.isArray(o.shows) || o.shows.length > 5000) throw new Stop(400, '전시 자료는 5,000건까지 담을 수 있습니다.'); const cut = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -64,22 +77,29 @@ const route = async (req, env, ctx) => { const url = new URL(req.url), by = Stri
     const all = (await db.prepare(`SELECT id,title FROM posts WHERE member=? AND status='public' ${ORDER}`).bind(r.member).all()).results, i = all.findIndex((x) => x.id === r.id);
     return json({ post: full(r), newer: i > 0 ? all[i - 1] : null, older: i >= 0 ? all[i + 1] || null : null }); }
   if (at === 'GET /shows') return json({ shows: await allShows(db, by) });
-  if (at === 'POST /login') { const { who, password } = await read(req, 2000), ok = await guard(req, db), m = await db.prepare('SELECT * FROM members WHERE id=?').bind(String(who || '')).first();
+  if (at === 'GET /members' && !p[1]) return json({ members: (await db.prepare('SELECT m.id,m.name,p.open,p.rev,p.data FROM members m JOIN profiles p ON p.member=m.id WHERE p.open=1 ORDER BY m.name, m.id').all()).results.map(page).map((x) => ({ id: x.id, name: x.name, roster: x.roster, group: x.group, line: x.line, wall: x.wall, cover: x.works.find((w) => w.k === x.cover) || null })) });
+  if (at === 'GET /members' && ID.test(p[1])) { const x = await onePage(db, p[1]); if (!x || (!x.open && x.id !== (await signedIn(req, db)))) throw new Stop(404, '작가 페이지를 찾지 못했습니다.'); return json({ page: x }); }
+  if (at === 'POST /login') { const { who, password } = await read(req, 2000), ok = await guard(req, db), name = String(who || '').trim();
+    // 아이디로 찾고, 없으면 이름으로 찾는다. 이름이 같은 회원이 둘이면 아이디를 써야 한다.
+    const same = (await db.prepare('SELECT * FROM members WHERE id=?1 OR name=?1 ORDER BY id=?1 DESC LIMIT 3').bind(name).all()).results, m = same.length === 1 || same[0]?.id === name ? same[0] : null;
+    if (same.length > 1 && !m) throw new Stop(403, '이름이 같은 회원이 있습니다. 받으신 아이디로 들어와 주세요.');
     if (m && !m.active) throw new Stop(403, '지금은 글쓰기가 쉬고 있는 회원입니다.');
     if (!m?.password) throw new Stop(403, '아직 비밀번호를 만들지 않았습니다. 받으신 시작 주소로 들어와 주세요.');
-    const [salt, hash] = m.password.split(':'); if ((await stretch(String(password || ''), salt)) !== hash) throw new Stop(403, '비밀번호가 맞지 않습니다.'); await ok(); return json(await newSession(db, m.id)); }
+    const [salt, hash] = m.password.split(':'); if ((await stretch(String(password || ''), salt)) !== hash) throw new Stop(403, '비밀번호가 맞지 않습니다.'); await ok(); return json({ ...(await newSession(db, m.id)), id: m.id }); }
   if (at === 'POST /setup') { const { code, password } = await read(req, 2000), ok = await guard(req, db);
     if (String(password || '').length < 8) throw new Stop(400, '비밀번호는 여덟 글자 이상으로 정해 주세요.');
     const salt = rand(16), hash = `${salt}:${await stretch(password, salt)}`;
     const m = await db.prepare('UPDATE members SET password=?, start_hash=NULL, start_until=NULL WHERE start_hash=? AND start_until>? AND active=1 RETURNING id').bind(hash, await sha(String(code || '')), Date.now()).first();
     if (!m) throw new Stop(403, '이 시작 주소는 이미 썼거나 기간이 지났습니다.');
-    await db.prepare('DELETE FROM sessions WHERE member=?').bind(m.id).run(); await ok(); return json(await newSession(db, m.id)); }
+    await db.prepare('DELETE FROM sessions WHERE member=?').bind(m.id).run(); await ok(); return json({ ...(await newSession(db, m.id)), id: m.id }); }
   if (p[0] !== 'my') throw new Stop(404, '없는 주소입니다.');
   const me = await signedIn(req, db); if (!me) throw new Stop(401, '다시 들어와 주세요.');
   const my = `${req.method} /${p[1] || ''}`;
   if (my === 'POST /logout') { await db.prepare('DELETE FROM sessions WHERE hash=?').bind(await sha(req.headers.get('authorization').slice(7))).run(); return json({ ok: true }); }
   if (my === 'GET /posts') return json({ posts: (await db.prepare(`SELECT * FROM posts WHERE member=? ${ORDER}`).bind(me).all()).results.map(card) });
   if (my === 'PUT /posts' && ID.test(p[2])) { const post = await savePost(me, p[2], await read(req, 600000), env); ctx.waitUntil(sweep(env)); return json({ post }); }
+  if (my === 'GET /page') return json({ page: await onePage(db, me) });
+  if (my === 'PUT /page') { await saveMe(me, await read(req, 600000), db); ctx.waitUntil(sweep(env)); return json({ page: await onePage(db, me) }); }
   if (my === 'GET /shows') return json(await myShows(db, me));
   if (my === 'PUT /shows') { await saveShows(me, await read(req, 2.5e6), db); return json(await myShows(db, me)); }
   if (my === 'POST /images') { if (Number(req.headers.get('content-length')) > 9e6) throw new Stop(413, '그림이 너무 큽니다.');
